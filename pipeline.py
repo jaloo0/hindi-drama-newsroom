@@ -28,11 +28,17 @@ def gemini(prompt, **extra):
     model = os.environ.get("GEMINI_MODEL") or "gemini-flash-latest"
     body = {"contents": [{"parts": [{"text": prompt}]}], **extra}
     for attempt in range(3):
-        r = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-            headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, json=body, timeout=180)
-        if r.status_code not in (429, 500, 503) or attempt == 2:
-            break
+        print(f"Gemini request, attempt {attempt + 1}", flush=True)
+        try:
+            r = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, json=body, timeout=300)
+        except (requests.Timeout, requests.ConnectionError):
+            if attempt == 2:
+                raise
+        else:
+            if r.status_code not in (429, 500, 503) or attempt == 2:
+                break
         time.sleep(30 * (attempt + 1))
     r.raise_for_status()
     c = r.json()["candidates"][0]
