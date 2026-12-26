@@ -1,0 +1,82 @@
+name: drama-pipeline
+on:
+  schedule:
+    - cron: "17 4 * * *"  # trending
+    - cron: "7 8 * * *"  # vasudha
+    - cron: "37 8 * * *"  # tstt
+    - cron: "7 9 * * *"  # gmkb
+    - cron: "37 9 * * *"  # fitoor
+    - cron: "17 15 * * *"  # humnava
+    - cron: "17 16 * * *"  # dkb
+    - cron: "47 16 * * *"  # yrkkh
+    - cron: "17 17 * * *"  # anupamaa
+  workflow_dispatch:
+    inputs:
+      show:
+        type: choice
+        options: [humnava, dkb, yrkkh, anupamaa, vasudha, tstt, gmkb, fitoor, trending]
+        default: anupamaa
+      dry_run:
+        description: "Render only, no upload"
+        type: boolean
+        default: true
+permissions:
+  contents: write
+concurrency:
+  group: drama
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Pick show
+        id: pick
+        env:
+          CRON: ${{ github.event.schedule }}
+          CHOSEN: ${{ inputs.show }}
+        run: |
+          case "$CRON" in
+            "17 4 * * *") show=trending ;;
+            "7 8 * * *") show=vasudha ;;
+            "37 8 * * *") show=tstt ;;
+            "7 9 * * *") show=gmkb ;;
+            "37 9 * * *") show=fitoor ;;
+            "17 15 * * *") show=humnava ;;
+            "17 16 * * *") show=dkb ;;
+            "47 16 * * *") show=yrkkh ;;
+            "17 17 * * *") show=anupamaa ;;
+            *) show="$CHOSEN" ;;
+          esac
+          echo "show=$show" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core libfribidi0
+      - run: pip install -r requirements.txt
+      - run: python pipeline.py "${{ steps.pick.outputs.show }}"
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          UPLOAD_PRIVACY: ${{ vars.UPLOAD_PRIVACY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ steps.pick.outputs.show }}
+          path: |
+            out/final_video.mp4
+            out/thumbnail.jpg
+            out/script.txt
+          if-no-files-found: ignore
+      - name: Save history
+        run: |
+          git diff --quiet state.json && exit 0
+          git config user.name drama-bot
+          git config user.email drama-bot@users.noreply.github.com
+          git commit -am "history"
+          git pull --rebase && git push
